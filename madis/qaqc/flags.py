@@ -25,8 +25,7 @@ QC_FLAG_BITS = {
     'filter_changepoint': 9,
     'filter_error': 10,
     'filter_mean': 11,
-    'filter_seasonal_anomalies': 12,
-    'mask_dependencies': 13,
+    'mask_dependencies': 12,
 }
 """Mapping of QC flag names to bit positions in the QC flag variable."""
 
