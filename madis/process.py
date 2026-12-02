@@ -98,6 +98,12 @@ class MadisProcessor:
                 f'{self.out_dir}/{year}/{os.path.basename(file)}'
                 for file in files
             ]
+            if not any(files):
+                logger.warning(
+                    f'No unpacked files found for {self.network} network for '
+                    f'year {year} after filtering for bbox {bbox}.'
+                )
+                continue
             if (
                 all(os.path.exists(file) for file in out_files)
                 and not overwrite
@@ -131,8 +137,12 @@ class MadisProcessor:
 
     @classmethod
     def set_regular_timestep(cls, data, year):
-        """Sample the data to a regular timestep and interpolate missing
-        values, as long as they are close to existing values.
+        """Snap to valid observations within 15 minutes, then interpolate.
+
+        Interpolation uses original timestamps, only inside gaps of at most
+        three hours. Directions follow the shortest arc (180-degree ties
+        retain the original sign); QC flags are snapped but not interpolated.
+        Equidistant nearest observations prefer the later timestamp.
 
         Parameters
         ----------
@@ -158,18 +168,37 @@ class MadisProcessor:
         )
         tmp.index = pd.to_datetime(tmp.index)
         tmp = tmp.groupby(tmp.index).first()
-        new_ti = tmp.index.append(ti).sort_values().drop_duplicates()
-        tmp = tmp.reindex(new_ti)
-        tmp = tmp.interpolate(method='time', limit=2)
-        tmp = tmp.resample(FREQ).first()
-        if len(tmp) != len(ti):
-            msg = (
-                f'Error: {len(tmp)} time steps found, expected '
-                f'{len(ti)} for {year}.'
+        out = pd.DataFrame(index=ti)
+        out.index.name = tmp.index.name
+        for col in tmp:
+            source = tmp[col].dropna()
+            if pd.api.types.is_numeric_dtype(source):
+                source = source.loc[
+                    np.isfinite(source) & (source.abs() <= 1e30)
+                ]
+            snapped = source.reindex(
+                ti, method='nearest', tolerance=pd.Timedelta('15min')
             )
-            logger.error(msg)
-            raise ValueError(msg)
-        return tmp
+            if source.empty or not pd.api.types.is_numeric_dtype(source):
+                out[col] = snapped
+                continue
+            direction = col in {'windDir', 'winddirection_10m'}
+            values = (
+                pd.Series(np.unwrap(source, period=360), index=source.index)
+                if direction else source
+            )
+            interpolated = values.reindex(source.index.union(ti)).interpolate(
+                method='time', limit_area='inside'
+            ).reindex(ti)
+            anchors = pd.Series(source.index, index=source.index)
+            before = anchors.reindex(ti, method='ffill')
+            after = anchors.reindex(ti, method='bfill')
+            interpolated = interpolated.where(
+                after - before <= pd.Timedelta('3h')
+            )
+            combined = snapped.combine_first(interpolated)
+            out[col] = combined % 360 if direction else combined
+        return out
 
     @classmethod
     def select_process_variables(cls, data):
@@ -205,7 +234,7 @@ class MadisProcessor:
             Dataframe with merged columns.
         """
         if col in df.columns and len(df[col].shape) > 1:
-            tmp = np.nanmean(df[col].values, axis=1)
+            tmp = df[col].mean(axis=1)
             df = df.drop(col, axis=1)
             df[col] = tmp
         return df
@@ -238,13 +267,12 @@ class MadisProcessor:
 
         df = cls.select_process_variables(df)
 
-        df = cls.set_regular_timestep(df, year=year)
-
         logger.debug(f'Doing QC on {infile}.')
         df = cls.do_quality_control(df, min_level=min_level)
 
         qc_cols = [c for c in df.columns if 'DD' in c]
         df = df.drop(qc_cols, axis=1)
+        df = cls.set_regular_timestep(df, year=year)
         df = df.rename(RAW_VARIABLES, axis=1)
         df = cls.merge_dup_cols(df, 'pressure_0m')
 
@@ -452,7 +480,7 @@ class MadisProcessor:
             good_check = df[f'{var_name}DD'].values.astype(str) == 'G'
             qc_check |= good_check
 
-            positive_check = df[var_name] > 0
+            positive_check = df[var_name] >= 0
             varying_check = ~cls.constant_check(df[var_name].values)
             check = qc_check & positive_check & varying_check
             df.loc[~check, var_name] = np.nan

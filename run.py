@@ -48,32 +48,32 @@ parser.add_argument(
     '-download_dir',
     type=str,
     default=None,
-    help="""Parent download directory. Raw downloads will be stored in
-    subdirectories of this directory, e.g., `download_dir/<network>`""",
+    help="""Parent download directory. Raw downloads are stored as
+    `download_dir/<network>/<year>/<month>/YYYYMMDD_HH00.gz`.
+    Month directory names are not zero-padded.""",
 )
 parser.add_argument(
     '-unpack_dir',
     type=str,
     default=None,
-    help="""Parent unpack directory. Unpacked files will be stored in
-    subdirectories of this directory, e.g., `unpack_dir/<network>`.
-    If None this defaults to `out_dir/unpacked/<network>`.""",
+    help="""Parent unpack directory. Per-coordinate CSV files are stored as
+    `unpack_dir/<network>/<year>/<year>_<latitude>_<longitude>.csv`.
+    Metadata files are stored in `unpack_dir/<network>/`."""
 )
 parser.add_argument(
     '-process_dir',
     type=str,
     default=None,
-    help="""Parent process directory. Processed files will be stored in
-    subdirectories of this directory, e.g., `process_dir/<network>`.
-    If None this defaults to `out_dir/processed/<network>`.""",
+    help="""Parent process directory. Processed CSV files retain their unpacked
+    filenames and are stored in `process_dir/<network>/<year>/`."""
 )
 parser.add_argument(
     '-nc_dir',
     type=str,
     default=None,
-    help="""Output directory for netcdf file. netcdf files will be stored in
-    `nc_dir`. If this directory does not exist, it will be created. This
-    does not do anything if `--write_nc` is not set.""",
+    help="""Output directory for NetCDF files, written directly as
+    `nc_dir/madis_<network>_<feature>_<year>.nc`, without region or network
+    subdirectories. Created if needed. Only used with `--write_nc`.""",
 )
 parser.add_argument(
     '-networks',
@@ -119,28 +119,28 @@ parser.add_argument(
     '--download',
     action='store_true',
     default=False,
-    help="""Flag to download raw MADIS data for the given time period and all
-    networks in `NETWORKS`. The raw data will be stored in
-    `out_dir/raw/<network>`.""",
+    help="""Flag to download raw MADIS data for the given dates and selected
+    networks. Files are stored in `download_dir/<network>/<year>/<month>/`.
+    No extra `raw` subdirectory is added.""",
 )
 parser.add_argument(
     '--unpack',
     action='store_true',
     default=False,
     help="""Flag to unpack the downloaded raw data into timeseries csv files
-    for each coordinate within the bounding box defined by the `region`
-    argument. The unpacked files will be stored in
-    `out_dir/unpacked/<network>`.""",
+    for each coordinate within the bounding box defined by `region`. Reads
+    `download_dir/<network>/<year>/<month>/` and writes per-coordinate CSVs
+    to `unpack_dir/<network>/<year>/`.""",
 )
 parser.add_argument(
     '--use_cache',
     action='store_true',
     default=False,
-    help="""Flag to save download data to a combined netcdf cache file and to
-    load raw data prior to unpacking if cache exists. If this is set, the
-    script will use existing combined files for unpacking instead of individual
-    raw files. These files will only include data for the subset of variables
-    defined in the `MadisDownloader`""",
+    help="""Flag to use a combined NetCDF cache during unpacking. The cache is
+    read from or created at `unpack_dir/combined_<network>_<year>.nc`, outside
+    the network subdirectory. It contains variables extracted by
+    `MadisUnpacker`, before region filtering. Downloaded raw files must still
+    exist for the unpacking step to run. Only used with `--unpack`.""",
 )
 parser.add_argument(
     '--process',
@@ -149,8 +149,9 @@ parser.add_argument(
     help="""Flag to process the unpacked csv files. This will filter data with
     the strictest quality control flag, remove repeated values and zeros,
     convert variables to correct units, and derive some variables
-    (e.g. u / v from wind speed and wind direction). The processed files will
-    be stored in `out_dir/processed/<network>`. NOTE: This will include files
+    (e.g. u / v from wind speed and wind direction). Unpacked files are
+    read from `unpack_dir/<network>/<year>/` and written with the same
+    filenames to `process_dir/<network>/<year>/`. NOTE: This includes files
     with all NaNs if all data was filtered for that location. These are still
     written to help keep track of which files have already been processed.""",
 )
@@ -158,9 +159,10 @@ parser.add_argument(
     '--write_nc',
     action='store_true',
     default=False,
-    help="""Flag to write the processed csv files to a single netCDF file for
-    each year. The netCDF files will be stored in `out_dir/<region>/final/`.
-    """,
+    help="""Read CSVs from `process_dir/<network>/<year>/` and write one NetCDF
+    file per selected network, feature, and year directly to
+    `nc_dir/madis_<network>_<feature>_<year>.nc`. The region bounding box
+    filters sites; it does not add a region subdirectory.""",
 )
 parser.add_argument(
     '--overwrite',
