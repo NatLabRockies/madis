@@ -40,7 +40,7 @@ CONFIG_WS10M = [
         ),
         filter_spikes: dict(diff_threshold=20, ex_percentile=1),
         filter_value_range: dict(lower=0, upper=50),
-        filter_linear_gaps: dict(diff_threshold=1e-4, n_threshold=4),
+        filter_linear_gaps: dict(diff_threshold=1e-4, n_threshold=5),
         filter_constant: dict(value=None),
         filter_percentile: [
             dict(
@@ -102,7 +102,7 @@ CONFIG_WDIR10M = [
             completeness=8, window=8760, station_frac=None
         ),
         filter_value_range: dict(lower=0, upper=360),
-        filter_linear_gaps: dict(diff_threshold=1e-4, n_threshold=4),
+        filter_linear_gaps: dict(diff_threshold=1e-4, n_threshold=5),
         filter_constant: dict(value=None),
     },
     {  # stage 2
@@ -115,7 +115,7 @@ CONFIG_WDIR10M = [
 
 CONFIG_GUST10M = [
     {  # stage 1
-        filter_linear_gaps: dict(diff_threshold=1e-4, n_threshold=4),
+        filter_linear_gaps: dict(diff_threshold=1e-4, n_threshold=5),
         filter_value_range: dict(lower=0, upper=103),
         filter_constant: dict(value=None),
         filter_run_on_other_da: [
@@ -140,7 +140,7 @@ CONFIG_T2M = [
         ),
         filter_spikes: dict(diff_threshold=15, ex_percentile=2),
         filter_constant: dict(value=None),
-        filter_linear_gaps: dict(diff_threshold=1e-4, n_threshold=4),
+        filter_linear_gaps: dict(diff_threshold=1e-4, n_threshold=5),
         filter_value_range: dict(lower=-60, upper=60),
         filter_run_on_other_da: [
             dict(
@@ -189,7 +189,7 @@ CONFIG_RH2M = [
             completeness=8, window=8760, station_frac=None
         ),
         filter_value_range: dict(lower=0, upper=100),
-        filter_linear_gaps: dict(diff_threshold=1e-4, n_threshold=4),
+        filter_linear_gaps: dict(diff_threshold=1e-4, n_threshold=5),
         filter_constant: dict(value=None),
         filter_run_on_other_da: [
             dict(
