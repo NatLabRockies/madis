@@ -158,13 +158,14 @@ def process_region(
 
         mask_cache[name] = final_mask
 
-        ds_region_cleaned[name] = cleaned.transpose(
+        ds_region_cleaned[f'{name}_raw'] = da
+        ds_region_cleaned[f'{name}_cleaned'] = cleaned.transpose(
             'time', 'space', transpose_coords=True
         )
         ds_region_cleaned[flag_var_name(name)] = build_flag(
             da, filter_masks, parent_mask
         )
-
+        ds_region_cleaned = ds_region_cleaned.drop_vars(name)
     return ds_region_cleaned
 
 
