@@ -27,7 +27,7 @@ CLEAN_ORDER = [
     'temperature_2m',
     'relativehumidity_2m',
 ]
-"""Order in which to clean variables. Windspeed is cleaned first so mask can 
+"""Order in which to clean variables. Windspeed is cleaned first so mask can
 be applied to wind direction and gusts."""
 
 CONFIG_WS10M = [
