@@ -83,19 +83,22 @@ def filter_linear_gaps(da, diff_threshold=1e-4, n_threshold=3):
         linear_mask = np.abs(diff2) < diff_threshold
         linear_mask = np.concatenate(([False], linear_mask, [False]))
 
-        # fix mask to include starting/ending points
-        extended_mask = linear_mask.copy()
-        extended_mask[1:] |= linear_mask[:-1]
-        extended_mask[:-1] |= linear_mask[1:]
-
-        groups = (~extended_mask).cumsum()
-        groups[~extended_mask] = 0  # Valid diff values
+        groups = (~linear_mask).cumsum()
+        groups[~linear_mask] = 0
         unique_groups, group_counts = np.unique(
             groups[groups > 0], return_counts=True
         )
         size_map = dict(zip(unique_groups, group_counts))
-        long_lines = np.vectorize(lambda g: size_map.get(g, 0) >= n_threshold)
+        long_lines = np.vectorize(
+            lambda g: size_map.get(g, 0) >= n_threshold - 2
+            )
         long_lines = long_lines(groups)
+
+        # fix mask to include starting/ending points
+        extended_mask = long_lines.copy()
+        extended_mask[1:] |= long_lines[:-1]
+        extended_mask[:-1] |= long_lines[1:]
+        long_lines = extended_mask
 
         ibad_mask = ida.copy().astype(bool)
         ibad_mask[...] = long_lines
