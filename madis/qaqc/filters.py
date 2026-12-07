@@ -546,8 +546,8 @@ def filter_percentile(
 def filter_mean(da, threshold, direction='greater'):
     """Filter out an ENTIRE stations where the mean of a variable across time
      is greater than a chosen threshold. This is designed to be applied to the
-     error between MADIS observations and a reference dataset (e.g. HRRR f02)
-     to catch stations with persistent sensor bias.
+     difference between MADIS observations and a reference dataset
+     (e.g. HRRR f02) to catch stations with persistent sensor bias.
 
     Parameters
     ----------
@@ -590,8 +590,8 @@ def filter_mean(da, threshold, direction='greater'):
     return da, bad_mask
 
 
-def filter_error(da, threshold):
-    """Filter individual time step where the absolute error between the
+def filter_deviation(da, threshold):
+    """Filter individual time step where the absolute deviation between the
     observations and the HRRR f02 forecast exceeds a threshold.
 
     Parameters
@@ -615,7 +615,7 @@ def filter_error(da, threshold):
     _preflight(da)
     bad_mask = da.copy().astype(bool)
     bad_mask[...] = False
-    bad_mask.name = 'bad_error'
+    bad_mask.name = 'bad_deviation'
     bad_mask = abs(da) > threshold
     da = da.where(~bad_mask)
     return da, bad_mask
