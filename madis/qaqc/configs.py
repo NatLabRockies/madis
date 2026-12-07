@@ -9,7 +9,7 @@ from madis.qaqc.filters import (
     filter_constant,
     filter_percentile,
     filter_changepoint,
-    filter_error,
+    filter_deviation,
     filter_mean,
     filter_run_on_other_da,
 )
@@ -68,7 +68,7 @@ CONFIG_WS10M = [
             ),
             dict(
                 run_on_da='abs_diff_windspeed_10m',
-                base_filter=filter_error,
+                base_filter=filter_deviation,
                 base_filter_kwargs=dict(threshold=45),
                 apply_to='both',
             ),
@@ -121,7 +121,7 @@ CONFIG_GUST10M = [
         filter_run_on_other_da: [
             dict(
                 run_on_da='abs_diff_windgust_10m',
-                base_filter=filter_error,
+                base_filter=filter_deviation,
                 base_filter_kwargs=dict(threshold=43),
                 apply_to='both',
             ),
@@ -158,7 +158,7 @@ CONFIG_T2M = [
             ),
             dict(
                 run_on_da='abs_diff_temperature_2m',
-                base_filter=filter_error,
+                base_filter=filter_deviation,
                 base_filter_kwargs=dict(threshold=8.5),
                 apply_to='both',
             ),
@@ -207,7 +207,7 @@ CONFIG_RH2M = [
             ),
             dict(
                 run_on_da='abs_diff_relativehumidity_2m',
-                base_filter=filter_error,
+                base_filter=filter_deviation,
                 base_filter_kwargs=dict(threshold=56),
                 apply_to='both',
             ),

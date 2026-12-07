@@ -23,7 +23,7 @@ QC_FLAG_BITS = {
     'filter_constant': 7,
     'filter_percentile': 8,
     'filter_changepoint': 9,
-    'filter_error': 10,
+    'filter_deviation': 10,
     'filter_mean': 11,
     'mask_dependencies': 12,
 }
