@@ -19,14 +19,14 @@ QC_FLAG_BITS = {
     'filter_spikes': 3,
     'filter_spike_groups': 4,
     'filter_value_range': 5,
-    'filter_linear_gaps': 6,
-    'filter_constant': 7,
-    'filter_percentile': 8,
-    'filter_changepoint': 9,
-    'filter_deviation': 10,
-    'filter_mean': 11,
-    'mask_dependencies': 12,
+    'filter_constant': 6,
+    'filter_percentile': 7,
+    'filter_changepoint': 8,
+    'filter_deviation': 9,
+    'filter_mean': 10,
+    'mask_dependencies': 11,
 }
+
 """Mapping of QC flag names to bit positions in the QC flag variable."""
 
 assert max(QC_FLAG_BITS.values()) < QC_FLAG_NBITS
