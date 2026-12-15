@@ -187,7 +187,7 @@ if __name__ == '__main__':
 
         for year in range(args.start_year, args.end_year + 1):
             start_date = f'{year}-01-01'
-            end_date = f'{year}-12-31'
+            end_date = f'{year + 1}-01-01'
             for network in args.networks:
                 if args.download:
                     assert args.download_dir is not None, (

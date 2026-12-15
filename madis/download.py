@@ -139,6 +139,8 @@ class MadisDownloader:
                 )
                 os.replace(out_file + '.tmp', out_file)
                 logger.debug(f'Successfully downloaded {out_file}')
+            else:
+                logger.error(f'File {url} does not exist.')
         except subprocess.CalledProcessError as e:
             logger.error(f'Error downloading {url}: {e.stderr}')
             os.remove(out_file + '.tmp')
