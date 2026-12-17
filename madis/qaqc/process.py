@@ -4,6 +4,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 from copy import deepcopy
+from madis.qaqc.flags import flag_key, flag_var_name, build_flag
 from madis.qaqc.filters import filter_run_on_other_da
 from madis.qaqc.configs import CONFIG_MAP, CLEAN_ORDER, MASK_DEPENDENCIES
 
@@ -41,15 +42,15 @@ def resolve_run_on_other_da(config, ds):
             resolved = []
             for kwargs in value:
                 kwargs = dict(kwargs)
-                kwargs["run_on_da"] = ds[kwargs["run_on_da"]].transpose(
-                    "time", "space", transpose_coords=True
+                kwargs['run_on_da'] = ds[kwargs['run_on_da']].transpose(
+                    'time', 'space', transpose_coords=True
                 )
                 resolved.append(kwargs)
             stage_cfg[filter_run_on_other_da] = resolved
         else:
             kwargs = dict(value)
-            kwargs["run_on_da"] = ds[kwargs["run_on_da"]].transpose(
-                "time", "space", transpose_coords=True
+            kwargs['run_on_da'] = ds[kwargs['run_on_da']].transpose(
+                'time', 'space', transpose_coords=True
             )
             stage_cfg[filter_run_on_other_da] = kwargs
         cfg[i] = stage_cfg
@@ -88,37 +89,37 @@ def process_region(
     Returns
     -------
     xr.Dataset
-        Regional subset of ds with cleaned variables. Space is reindexed to
-        a 0-based integer range.
+        Regional subset of ds with cleaned variables and a uint16=
+        ``<var>_qc_flag`` bitmask for each cleaned variable .
+        Space is reindexed to a 0-based integer range.
     """
 
     if region_polygon is not None:
-        for coord in ("latitude", "longitude"):
+        for coord in ('latitude', 'longitude'):
             if coord not in ds and coord not in ds.coords:
                 raise KeyError(
                     f"ds must contain '{coord}' "
-                    "as a data variable or coordinate."
+                    'as a data variable or coordinate.'
                 )
-            if "space" not in ds[coord].dims:
+            if 'space' not in ds[coord].dims:
                 raise ValueError(
                     f"'{coord}' must have a 'space' dimension, "
-                    f"got dims {tuple(ds[coord].dims)}."
+                    f'got dims {tuple(ds[coord].dims)}.'
                 )
         stations_gdf = gpd.GeoDataFrame(
-            pd.DataFrame({
-                "lon": ds["longitude"].values,
-                "lat": ds["latitude"].values
-                }),
+            pd.DataFrame(
+                {'lon': ds['longitude'].values, 'lat': ds['latitude'].values}
+            ),
             geometry=gpd.points_from_xy(
-                ds["longitude"].values,
-                ds["latitude"].values),
-            crs="EPSG:4326",
+                ds['longitude'].values, ds['latitude'].values
+            ),
+            crs='EPSG:4326',
         )
         mask = stations_gdf.geometry.within(region_polygon)
         ds_region = ds.isel(space=mask.values)
         ds_region = ds_region.assign_coords(
-            space=np.arange(ds_region.sizes["space"])
-            )
+            space=np.arange(ds_region.sizes['space'])
+        )
     else:
         ds_region = ds
 
@@ -129,7 +130,7 @@ def process_region(
     for name in clean_order:
         if name not in ds_region.data_vars:
             continue
-        da = ds_region[name].transpose("time", "space", transpose_coords=True)
+        da = ds_region[name].transpose('time', 'space', transpose_coords=True)
 
         var_config = config_map.get(name)
         if var_config is None:
@@ -137,17 +138,19 @@ def process_region(
 
         var_config = resolve_run_on_other_da(var_config, ds_region)
 
-        cleaned, var_final_mask, _ = run_filter_bank(da, var_config)
+        cleaned, var_final_mask, filter_masks = run_filter_bank(da, var_config)
 
         # Combine with dependency mask if it exists
+        parent_mask = None
         if name in mask_dependencies:
             dependent_var = mask_dependencies[name]
             if dependent_var not in mask_cache:
                 raise ValueError(
-                    f"Dependency {dependent_var} not found in "
-                    f"mask_cache for {name}",
+                    f'Dependency {dependent_var} not found in '
+                    f'mask_cache for {name}',
                 )
-            final_mask = var_final_mask | mask_cache[dependent_var]
+            parent_mask = mask_cache[dependent_var]
+            final_mask = var_final_mask | parent_mask
             # apply the combined mask to the cleaned data
             cleaned = cleaned.where(~final_mask, np.nan)
         else:
@@ -155,14 +158,18 @@ def process_region(
 
         mask_cache[name] = final_mask
 
-        ds_region_cleaned[name] = cleaned.transpose(
-            "time", "space", transpose_coords=True
+        ds_region_cleaned[f'{name}_raw'] = da
+        ds_region_cleaned[f'{name}_cleaned'] = cleaned.transpose(
+            'time', 'space', transpose_coords=True
         )
-
+        ds_region_cleaned[flag_var_name(name)] = build_flag(
+            da, filter_masks, parent_mask
+        )
+        ds_region_cleaned = ds_region_cleaned.drop_vars(name)
     return ds_region_cleaned
 
 
-def _apply_filters(da, stage_config, filter_masks):
+def _apply_filters(da, stage_config, filter_masks, stage=0):
     """Run a stage of filters, returning the combined mask for this stage.
 
     Parameters
@@ -175,7 +182,11 @@ def _apply_filters(da, stage_config, filter_masks):
         the requested "filter_function(s)" will be run on ``da`` and
         kwarg/value will be passed in as arguments to the function.
     filter_masks : dict
-        Dictionary to be updated with the masks output by each filter function.
+        Dictionary to be updated with the masks output by each filter
+        function, keyed by QC flag name (see ``flags.flag_key``).
+    stage : int, default 0
+        0-based index of this stage in the variable's config. Used to
+        separate initial and final completeness flags.
 
     Returns
     -------
@@ -184,14 +195,22 @@ def _apply_filters(da, stage_config, filter_masks):
         this stage.
     """
     stage_mask = False
+    run_on_da_updates = []
     for fun, kwargs in stage_config.items():
         if not isinstance(kwargs, list):
             kwargs = [kwargs]
         for kwarg in kwargs:
             _, mask = fun(da.copy(), **kwarg)
-            filter_masks[fun] = filter_masks.get(fun, [])
-            filter_masks[fun].append(mask)
+            key = flag_key(fun, kwarg, stage)
+            filter_masks[key] = filter_masks.get(key, [])
+            filter_masks[key].append(mask)
             stage_mask |= mask
+            if kwarg.get('apply_to') in ('run_on_da', 'both'):
+                run_on_da_updates.append((kwarg['run_on_da'], mask))
+
+    for run_on_da, mask in run_on_da_updates:
+        run_on_da[...] = run_on_da.where(~mask, np.nan)
+
     return stage_mask
 
 
@@ -222,10 +241,10 @@ def run_filter_bank(da, var_config):
         Mask showing which values are bad (True where bad) in ANY of the
         filters that were run. Same dimensionality as da.
     filter_masks : dict
-        Dictionary mapping each filter function to a list of masks produced
-        by that filter across all stages. If a filter is run multiple times
-        (across stages or with multiple kwarg dicts), all resulting masks are
-        appended to the same list.
+        Dictionary mapping each QC flag name (see ``flags.flag_key``) to a
+        list of masks produced under that name across all stages. If a
+        filter is run multiple times, all resulting masks are appended to
+        the same list.
     """
 
     filter_masks = {}
@@ -234,12 +253,13 @@ def run_filter_bank(da, var_config):
     if isinstance(var_config, dict):
         var_config = [var_config]
 
-    for stage_config in var_config:
-        stage_mask = _apply_filters(da, stage_config, filter_masks)
+    for stage, stage_config in enumerate(var_config):
+        stage_mask = _apply_filters(da, stage_config, filter_masks, stage)
         final_mask |= stage_mask
         da = da.where(~stage_mask, np.nan)
 
     return da, final_mask, filter_masks
+
 
 def get_region_ds(ds, region_polygon):
     """Subset ds to stations within the given region_polygon.
@@ -260,12 +280,13 @@ def get_region_ds(ds, region_polygon):
     """
     stations_gdf = gpd.GeoDataFrame(
         geometry=gpd.points_from_xy(
-            ds["longitude"].values, ds["latitude"].values),
-        crs="EPSG:4326",
+            ds['longitude'].values, ds['latitude'].values
+        ),
+        crs='EPSG:4326',
     )
     mask = stations_gdf.geometry.within(region_polygon)
     ds_region = ds.isel(space=mask.values)
     ds_region = ds_region.assign_coords(
-        space=np.arange(ds_region.sizes["space"])
+        space=np.arange(ds_region.sizes['space'])
     )
     return ds_region
